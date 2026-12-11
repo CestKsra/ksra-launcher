@@ -1,0 +1,73 @@
+plugins {
+    id 'com.android.application'
+}
+
+android {
+    namespace 'me.ksra.launcher'
+    compileSdk 34
+
+    defaultConfig {
+        applicationId 'me.ksra.launcher'
+        minSdk 26
+        targetSdk 34
+        versionCode 3
+        versionName '1.1'
+    }
+
+    // The signing key is never stored in this repository. CI restores it from a
+    // repository secret into a temp file and passes the passwords through the
+    // environment (see scripts/restore-key.py). Without those variables a build
+    // falls back to the standard debug key, which is fine for a local check.
+    def ksFile = System.getenv("KSRA_KEYSTORE_FILE")
+    def ksPass = System.getenv("KSRA_KEYSTORE_PASS")
+    def keyPass = System.getenv("KSRA_KEY_PASS")
+    def ksAlias = System.getenv("KSRA_KEY_ALIAS") ?: "ksra"
+    def hasKey = ksFile != null && ksPass != null
+
+    signingConfigs {
+        if (hasKey) {
+            stable {
+                storeFile file(ksFile)
+                storePassword ksPass
+                keyAlias ksAlias
+                keyPassword keyPass != null ? keyPass : ksPass
+            }
+        }
+    }
+
+    buildTypes {
+        debug {
+            if (hasKey) {
+                signingConfig signingConfigs.stable
+            }
+        }
+        release {
+            if (hasKey) {
+                signingConfig signingConfigs.stable
+            }
+            minifyEnabled false
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+
+    lint {
+        abortOnError false
+        checkReleaseBuilds false
+    }
+
+    testOptions {
+        unitTests {
+            includeAndroidResources = true
+            returnDefaultValues = true
+        }
+    }
+}
+
+dependencies {
+    testImplementation 'junit:junit:4.13.2'
+    testImplementation 'org.robolectric:robolectric:4.14.1'
+}

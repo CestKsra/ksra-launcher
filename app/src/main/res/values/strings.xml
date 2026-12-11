@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Ksra Launcher</string>
+    <string name="search_hint">Search apps</string>
+    <string name="loading">Loading apps…</string>
+    <string name="no_apps">No apps found</string>
+    <string name="no_match">Nothing matches “%1$s”</string>
+    <string name="menu_open">Open</string>
+    <string name="menu_add_fav">Add to favorites</string>
+    <string name="menu_remove_fav">Remove from favorites</string>
+    <string name="menu_app_info">App info</string>
+    <string name="menu_uninstall">Uninstall</string>
+    <string name="menu_search">Search</string>
+    <string name="menu_theme">Theme</string>
+    <string name="menu_hide_clock">Hide clock</string>
+    <string name="menu_show_clock">Show clock</string>
+    <string name="menu_default">Default launcher</string>
+    <string name="menu_about">About</string>
+    <string name="theme_title">Theme</string>
+    <string name="theme_system">Follow system</string>
+    <string name="theme_light">Light</string>
+    <string name="theme_dark">Dark</string>
+    <string name="about_title">Ksra Launcher 1.0</string>
+    <string name="about_body">A small, fast home screen: one vertical list of your apps, instant search, favorites on top.\n\nLong-press any app to favorite it, hide it, or see app info.\n\nNotifications in the list, a music widget and gestures are coming next.</string>
+    <string name="fallback">Ksra Launcher could not draw the app list.\nTap here to try again, or press Home and pick your old launcher.</string>
+    <string name="launch_failed">Can\'t open %1$s</string>
+</resources>
