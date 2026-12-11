@@ -109,14 +109,14 @@ public class LauncherList extends View {
         touchSlop = vc.getScaledTouchSlop();
         minFling = vc.getScaledMinimumFlingVelocity();
 
-        namePaint.setTextSize(sp(16));
+        namePaint.setTextSize(sp(17));
         namePaint.setTypeface(Typeface.create("sans-serif-light", Typeface.NORMAL));
         namePaint.setLetterSpacing(0.02f);
 
-        railPaint.setTextSize(sp(9));
+        railPaint.setTextSize(sp(10));
         railPaint.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
         railPaint.setTextAlign(Paint.Align.RIGHT);
-        railHotPaint.setTextSize(sp(9));
+        railHotPaint.setTextSize(sp(10));
         railHotPaint.setTypeface(Typeface.create("sans-serif-medium", Typeface.BOLD));
         railHotPaint.setTextAlign(Paint.Align.RIGHT);
 
@@ -221,14 +221,21 @@ public class LauncherList extends View {
     protected void onSizeChanged(int w, int h, int oldw, int oldh) {
         super.onSizeChanged(w, h, oldw, oldh);
         focusY = h * 0.40f;
-        nameX = 24 * density;
-        railX = w - 18 * density;
-        nameAvail = Math.max(60 * density, railX - nameX - 20 * density);
+        nameX = 22 * density;
+        railX = w - 16 * density;
+        nameAvail = Math.max(60 * density, railX - nameX - 36 * density);
         starCx = 11 * density;
         starCy = focusY;
-        starR = 7 * density;
-        railTop = 62 * density;
-        railStep = (h - railTop - 16 * density) / (float) Math.max(1, ALPHABET.length() - 1);
+        starR = 7.5f * density;
+        railStep = 14 * density;
+        float stack = railStep * (ALPHABET.length() - 1);
+        railTop = focusY - stack / 2f;
+        if (railTop < 8 * density) {
+            railTop = 8 * density;
+        }
+        if (railTop + stack > h - 8 * density) {
+            railTop = Math.max(8 * density, h - 8 * density - stack);
+        }
         maxOffset = Math.max(0, (rows.size() - 1) * rowH);
         offset = clamp(offset);
     }
@@ -270,12 +277,12 @@ public class LauncherList extends View {
                 continue;
             }
             float distance = Math.abs(y - focusY);
-            float scale = clampF(1f - 0.16f * (distance / rowH), 0.70f, 1f);
-            float alpha = clampF(1f - 0.24f * (distance / rowH), 0f, 1f);
+            float scale = clampF(1f - 0.10f * (distance / rowH), 0.68f, 1f);
+            float alpha = clampF(1f / (1f + 0.85f * (distance / rowH)), 0.08f, 1f);
 
-            float size = sp(16) * scale;
+            float size = sp(17) * scale;
             namePaint.setTextSize(size);
-            int color = textColor;
+            int color = distance < 1f ? 0xFFFFFFFF : textColor;
             namePaint.setColor((color & 0x00FFFFFF) | (((int) (alpha * 255)) << 24));
 
             float baseline = y - (namePaint.ascent() + namePaint.descent()) / 2f;
@@ -331,7 +338,7 @@ public class LauncherList extends View {
             if (hot) {
                 canvas.drawText(String.valueOf(c), railX, baseline, railHotPaint);
             } else {
-                int alpha = present ? 220 : 90;
+                int alpha = present ? 150 : 55;
                 int color = dimColor;
                 railPaint.setColor((color & 0x00FFFFFF) | (alpha << 24));
                 canvas.drawText(String.valueOf(c), railX, baseline, railPaint);

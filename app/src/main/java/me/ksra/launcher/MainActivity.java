@@ -208,7 +208,7 @@ public class MainActivity extends Activity implements LauncherList.Callback {
         setBarIconsLight(!dark);
 
         int screenWidth = getResources().getDisplayMetrics().widthPixels;
-        int listLeft = Math.round(screenWidth * 0.48f);
+        int listLeft = Math.round(screenWidth * 0.44f);
 
         FrameLayout root = new FrameLayout(this);
 
