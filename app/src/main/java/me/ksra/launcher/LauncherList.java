@@ -6,7 +6,6 @@ import android.graphics.Paint;
 import android.graphics.Path;
 import android.graphics.Typeface;
 import android.text.TextPaint;
-import android.text.TextUtils;
 import android.util.TypedValue;
 import android.view.MotionEvent;
 import android.view.VelocityTracker;
@@ -50,6 +49,13 @@ public class LauncherList extends View {
 
     private static final int ROW_DP = 40;
     private static final String ALPHABET = "ABCDEFGHIJKLMNOPQRSTUVWXYZ#";
+    private static final String[] RAIL = new String[ALPHABET.length()];
+
+    static {
+        for (int i = 0; i < ALPHABET.length(); i++) {
+            RAIL[i] = String.valueOf(ALPHABET.charAt(i));
+        }
+    }
 
     private final List<Item> rows = new ArrayList<>();
     private final Set<String> favorites = new HashSet<>();
@@ -286,9 +292,10 @@ public class LauncherList extends View {
             namePaint.setColor((color & 0x00FFFFFF) | (((int) (alpha * 255)) << 24));
 
             float baseline = y - (namePaint.ascent() + namePaint.descent()) / 2f;
-            CharSequence text = TextUtils.ellipsize(it.label, namePaint, nameAvail,
-                    TextUtils.TruncateAt.END);
-            canvas.drawText(text, 0, text.length(), nameX, baseline, namePaint);
+            canvas.save();
+            canvas.clipRect(nameX, y - rowH / 2f, nameX + nameAvail, y + rowH / 2f);
+            canvas.drawText(it.label, nameX, baseline, namePaint);
+            canvas.restore();
         }
 
         drawStar(canvas);
@@ -336,12 +343,12 @@ public class LauncherList extends View {
             boolean hot = scrubLetter != null && scrubLetter.length() > 0
                     && Character.toUpperCase(scrubLetter.charAt(0)) == c;
             if (hot) {
-                canvas.drawText(String.valueOf(c), railX, baseline, railHotPaint);
+                canvas.drawText(RAIL[i], railX, baseline, railHotPaint);
             } else {
                 int alpha = present ? 150 : 55;
                 int color = dimColor;
                 railPaint.setColor((color & 0x00FFFFFF) | (alpha << 24));
-                canvas.drawText(String.valueOf(c), railX, baseline, railPaint);
+                canvas.drawText(RAIL[i], railX, baseline, railPaint);
             }
         }
         railPaint.setColor(dimColor);

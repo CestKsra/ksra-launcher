@@ -54,12 +54,21 @@ public class ScreenshotTest {
 
     @Test
     public void renderDark() throws Exception {
-        render(2, "/downloads/render-v11-dark.png");
+        render(2, out("render-v12-dark.png"));
     }
 
     @Test
     public void renderLight() throws Exception {
-        render(1, "/downloads/render-v11-light.png");
+        render(1, out("render-v12-light.png"));
+    }
+
+    private static String out(String name) {
+        String dir = System.getProperty("ksra.render.dir", "/downloads");
+        java.io.File d = new java.io.File(dir);
+        if (!d.exists()) {
+            d.mkdirs();
+        }
+        return new java.io.File(d, name).getAbsolutePath();
     }
 
     private void render(int theme, String outPath) throws Exception {

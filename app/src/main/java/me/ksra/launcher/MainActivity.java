@@ -83,10 +83,17 @@ public class MainActivity extends Activity implements LauncherList.Callback {
     private final Handler ui = new Handler(Looper.getMainLooper());
     private final Map<String, Drawable> iconCache = new HashMap<>();
 
+    /** Counters the off-device perf test reads. Never touched by the UI. */
+    static int QUERY_COUNT = 0;
+    static int REBUILD_COUNT = 0;
+    static int BROADCAST_COUNT = 0;
+
+    private static final long REFRESH_DEBOUNCE_MS = 1500L;
+
     private boolean dark;
     private boolean loading = true;
     private boolean searching;
-    private List<App> apps = new ArrayList<>();
+    private volatile Index index = Index.EMPTY;
 
     private LauncherList list;
     private EditText search;
@@ -141,6 +148,12 @@ public class MainActivity extends Activity implements LauncherList.Callback {
             } else {
                 registerReceiver(pkgReceiver, f);
             }
+            IntentFilter clock = new IntentFilter(Intent.ACTION_TIME_TICK);
+            if (Build.VERSION.SDK_INT >= 33) {
+                registerReceiver(timeReceiver, clock, Context.RECEIVER_NOT_EXPORTED);
+            } else {
+                registerReceiver(timeReceiver, clock);
+            }
             receiverOn = true;
         } catch (Throwable ignored) {
         }
@@ -154,6 +167,10 @@ public class MainActivity extends Activity implements LauncherList.Callback {
                 unregisterReceiver(pkgReceiver);
             } catch (Throwable ignored) {
             }
+            try {
+                unregisterReceiver(timeReceiver);
+            } catch (Throwable ignored) {
+            }
             receiverOn = false;
         }
     }
@@ -161,24 +178,22 @@ public class MainActivity extends Activity implements LauncherList.Callback {
     @Override
     protected void onResume() {
         super.onResume();
-        ui.removeCallbacks(tick);
-        ui.post(tick);
         if (searching) {
             closeSearch();
         }
+        updateClock();
         rebuild();
     }
 
     @Override
     protected void onPause() {
         super.onPause();
-        ui.removeCallbacks(tick);
     }
 
     @Override
     protected void onDestroy() {
         super.onDestroy();
-        ui.removeCallbacks(tick);
+        ui.removeCallbacks(refreshRunnable);
         try {
             io.shutdownNow();
         } catch (Throwable ignored) {
@@ -434,31 +449,68 @@ public class MainActivity extends Activity implements LauncherList.Callback {
 
     // ------------------------------------------------------------------ clock
 
-    private final Runnable tick = new Runnable() {
-        @Override
-        public void run() {
-            try {
-                Date now = new Date();
-                if (clockView != null) {
-                    clockView.setText(new SimpleDateFormat("HH:mm", Locale.getDefault()).format(now));
+    private final SimpleDateFormat timeFormat = new SimpleDateFormat("HH:mm", Locale.getDefault());
+    private final SimpleDateFormat dateFormat = new SimpleDateFormat("EEE, d MMM", Locale.getDefault());
+
+    /** Driven by the system's once-a-minute tick, never by a timer of our own. */
+    private void updateClock() {
+        try {
+            Date now = new Date();
+            if (clockView != null) {
+                String t = timeFormat.format(now);
+                if (!t.contentEquals(clockView.getText())) {
+                    clockView.setText(t);
                 }
-                if (dateView != null) {
-                    dateView.setText(new SimpleDateFormat("EEE, d MMM", Locale.getDefault()).format(now));
-                }
-            } catch (Throwable ignored) {
             }
-            ui.postDelayed(this, 15000L);
+            if (dateView != null) {
+                String d = dateFormat.format(now);
+                if (!d.contentEquals(dateView.getText())) {
+                    dateView.setText(d);
+                }
+            }
+        } catch (Throwable ignored) {
         }
-    };
+    }
 
     // ------------------------------------------------------------------- apps
 
+    /**
+     * A package event only marks the cache dirty. Whatever the system is doing, we
+     * rebuild the index at most once per debounce window, and never for our own package.
+     */
     private final BroadcastReceiver pkgReceiver = new BroadcastReceiver() {
         @Override
         public void onReceive(Context context, Intent intent) {
+            BROADCAST_COUNT++;
+            try {
+                if (intent != null && intent.getData() != null
+                        && getPackageName().equals(intent.getData().getSchemeSpecificPart())) {
+                    return;
+                }
+            } catch (Throwable ignored) {
+            }
+            scheduleRefresh();
+        }
+    };
+
+    private final BroadcastReceiver timeReceiver = new BroadcastReceiver() {
+        @Override
+        public void onReceive(Context context, Intent intent) {
+            updateClock();
+        }
+    };
+
+    private final Runnable refreshRunnable = new Runnable() {
+        @Override
+        public void run() {
             loadApps();
         }
     };
+
+    private void scheduleRefresh() {
+        ui.removeCallbacks(refreshRunnable);
+        ui.postDelayed(refreshRunnable, REFRESH_DEBOUNCE_MS);
+    }
 
     private void loadApps() {
         loading = true;
@@ -466,16 +518,17 @@ public class MainActivity extends Activity implements LauncherList.Callback {
             io.execute(new Runnable() {
                 @Override
                 public void run() {
-                    List<App> found = new ArrayList<>();
+                    Index built;
                     try {
-                        found = queryApps();
-                    } catch (Throwable ignored) {
+                        built = queryIndex();
+                    } catch (Throwable t) {
+                        built = Index.EMPTY;
                     }
-                    final List<App> result = found;
+                    final Index result = built;
                     ui.post(new Runnable() {
                         @Override
                         public void run() {
-                            apps = result;
+                            index = result;
                             loading = false;
                             rebuild();
                         }
@@ -488,17 +541,39 @@ public class MainActivity extends Activity implements LauncherList.Callback {
         }
     }
 
-    private List<App> queryApps() {
-        List<App> out = new ArrayList<>();
+    /** Built once per package change, off the main thread. */
+    static final class Index {
+        static final Index EMPTY = new Index(new App[0], new String[0]);
+
+        final App[] apps;
+        final String[] norm;
+
+        Index(App[] apps, String[] norm) {
+            this.apps = apps;
+            this.norm = norm;
+        }
+
+        int size() {
+            return apps.length;
+        }
+    }
+
+    private Index queryIndex() {
+        QUERY_COUNT++;
         if (TEST_APPS != null) {
-            return new ArrayList<>(TEST_APPS);
+            App[] fixed = TEST_APPS.toArray(new App[0]);
+            String[] normed = new String[fixed.length];
+            for (int i = 0; i < fixed.length; i++) {
+                normed[i] = norm(fixed[i].label);
+            }
+            return new Index(fixed, normed);
         }
         PackageManager pm = getPackageManager();
         Intent main = new Intent(Intent.ACTION_MAIN, null);
         main.addCategory(Intent.CATEGORY_LAUNCHER);
         List<ResolveInfo> resolved = pm.queryIntentActivities(main, 0);
         if (resolved == null) {
-            return out;
+            return Index.EMPTY;
         }
         Map<String, App> seen = new LinkedHashMap<>();
         for (ResolveInfo ri : resolved) {
@@ -525,36 +600,41 @@ public class MainActivity extends Activity implements LauncherList.Callback {
             }
             seen.put(pkg, new App(label, pkg, new ComponentName(pkg, cls)));
         }
-        out.addAll(seen.values());
+        List<App> list = new ArrayList<>(seen.values());
         final Collator collator = Collator.getInstance(Locale.getDefault());
         collator.setStrength(Collator.PRIMARY);
-        Collections.sort(out, new Comparator<App>() {
+        Collections.sort(list, new Comparator<App>() {
             @Override
             public int compare(App a, App b) {
                 int c = collator.compare(a.label, b.label);
                 return c != 0 ? c : a.pkg.compareTo(b.pkg);
             }
         });
-        return out;
+        App[] apps = list.toArray(new App[0]);
+        String[] normed = new String[apps.length];
+        for (int i = 0; i < apps.length; i++) {
+            normed[i] = norm(apps[i].label);
+        }
+        return new Index(apps, normed);
     }
 
     private void rebuild() {
         if (list == null || search == null) {
             return;
         }
+        REBUILD_COUNT++;
         String raw = search.getText().toString().trim();
         String q = norm(raw);
         Set<String> favs = favorites();
+        Index idx = index;
 
-        List<App> favApps = new ArrayList<>();
-        List<LauncherList.Item> items = new ArrayList<>();
-        for (App a : apps) {
-            boolean matches = q.isEmpty()
-                    || norm(a.label).contains(q)
-                    || a.pkg.toLowerCase(Locale.ROOT).contains(q);
-            if (!matches) {
+        List<App> favApps = new ArrayList<>(4);
+        List<LauncherList.Item> items = new ArrayList<>(idx.size());
+        for (int i = 0; i < idx.size(); i++) {
+            if (!q.isEmpty() && !idx.norm[i].contains(q) && !idx.apps[i].pkg.contains(q)) {
                 continue;
             }
+            App a = idx.apps[i];
             if (favs.contains(a.pkg)) {
                 favApps.add(a);
             } else {
@@ -572,7 +652,6 @@ public class MainActivity extends Activity implements LauncherList.Callback {
             list.setEmptyText("");
         }
         rebuildFavorites(favApps);
-        list.invalidate();
     }
 
     private void rebuildFavorites(List<App> favApps) {
